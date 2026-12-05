@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -68,27 +70,43 @@ def client(store, fake_mailer):
     app.dependency_overrides[get_mailer] = lambda: fake_mailer
     app.dependency_overrides[get_settings] = override_settings
     limiter.reset()
-    with TestClient(app) as test_client:
+    with TestClient(app, headers={"CF-IPCountry": "US"}) as test_client:
         yield test_client
     app.dependency_overrides.clear()
 
 
-def create_endpoint(client, origin: str = "example.com") -> dict:
+_UNSET = object()
+
+
+def create_endpoint(
+    client, origin: str = "example.com", allowed_countries=_UNSET
+) -> dict:
+    body = {"destination_email": "owner@example.com", "origin": origin}
+    if allowed_countries is not _UNSET:
+        body["allowed_countries"] = allowed_countries
     response = client.post(
         "/api/endpoints",
-        json={"destination_email": "owner@example.com", "origin": origin},
+        json=body,
     )
     assert response.status_code == 201, response.text
     return response.json()
 
 
+def get_verification_url(fake_mailer) -> str:
+    html = fake_mailer.sent[-1]["html"]
+    match = re.search(r'href="([^"]*/verify/[^"]+)"', html)
+    assert match, "verification email has no activation link"
+    return match.group(1)
+
+
 def verify_endpoint(client, fake_mailer) -> None:
-    verify_url = fake_mailer.sent[-1]["html"].split('href="')[1].split('"')[0]
-    response = client.get(verify_url)
+    response = client.get(get_verification_url(fake_mailer))
     assert response.status_code == 200, response.text
 
 
-def create_verified_endpoint(client, fake_mailer, origin: str = "example.com") -> dict:
-    payload = create_endpoint(client, origin=origin)
+def create_verified_endpoint(
+    client, fake_mailer, origin: str = "example.com", allowed_countries=_UNSET
+) -> dict:
+    payload = create_endpoint(client, origin=origin, allowed_countries=allowed_countries)
     verify_endpoint(client, fake_mailer)
     return payload

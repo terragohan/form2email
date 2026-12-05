@@ -24,6 +24,7 @@
     "Form-encoded and JSON submissions",
     "Reply-To set to the form submitter",
     "Submissions restricted to your registered domain",
+    "US-based submissions by default with a configurable country allowlist",
     "Per-IP rate limiting with exponential backoff"
   ]
 }
@@ -51,6 +52,31 @@
       (https://yoursite.com). Submissions are only accepted from exactly
       this domain — register a subdomain explicitly if your form lives on
       one.</span>
+    <label for="country-search">Search countries</label>
+    <input id="country-search" name="country_search" type="search"
+      placeholder="Search by country or code" autocomplete="off">
+    <div class="country-chips" id="country-chips" aria-live="polite">
+      {% for code, name in country_options if code in default_allowed_countries %}
+      <span class="country-chip" data-code="{{ code }}">
+        <span>{{ name }} ({{ code }})</span>
+        <button type="button" class="country-chip-remove"
+          aria-label="Remove {{ name }} ({{ code }})">×</button>
+      </span>
+      {% endfor %}
+    </div>
+    <label for="allowed_countries">Which countries can submit?</label>
+    <select id="allowed_countries" name="allowed_countries" class="country-select"
+      multiple size="8">
+      {% for code, name in country_options %}
+      <option value="{{ code }}" data-code="{{ code }}" data-name="{{ name }}"{% if code in default_allowed_countries %} selected{% endif %}>{{ name }} ({{ code }})</option>
+      {% endfor %}
+    </select>
+    <span class="hint">Search by country name or code, then select one or more.
+      No selection blocks all submissions.</span>
+    <div class="checkbox-control">
+      <input id="allow_all_countries" name="allow_all_countries" type="checkbox">
+      <label for="allow_all_countries">Allow submissions from all countries</label>
+    </div>
     <button type="submit" id="submit-button">Create my form URL</button>
   </form>
 </div>
@@ -59,7 +85,8 @@
 <div class="card">
   <h2>What is Form2Email?</h2>
   <p>Form2Email is a free HTML form to email service. It gives you a public
-    form URL — point any HTML form at it and every submission is delivered to
+    form URL — point any HTML form at it and every eligible submission is
+    delivered to
     your email inbox. There is no account, no dashboard, and no code to run
     on your server.</p>
   <p>It solves a specific problem: a static website is just files, so it
@@ -76,9 +103,14 @@
     <dt>Backend?</dt>
     <dd>None — your form posts straight to your Form2Email URL.</dd>
     <dt>Account?</dt>
-    <dd>None — you verify the destination email once by clicking a link.</dd>
+    <dd>None — you activate through an emailed link. Activation verifies your
+      email and constitutes acceptance of the
+      <a href="/terms">Terms of Service</a>.</dd>
     <dt>Cost?</dt>
     <dd>Free. Endpoints last 7 days; extensions are free and unlimited.</dd>
+    <dt>Countries?</dt>
+    <dd>US-based submissions by default. Choose other country codes, block all,
+      or allow worldwide; IP geolocation is best-effort.</dd>
     <dt>Your data</dt>
     <dd>Submissions are stored per endpoint and emailed to you. Form
       visitors are never emailed, and only hashes of your URL tokens are
@@ -93,8 +125,10 @@
 <div class="card">
   <h2>Add it to your site</h2>
   <p>Create an endpoint with the tool above (or the
-    <a href="/api/info">API</a>), click the verification link we email you,
-    then point your form at the public URL you received:</p>
+    <a href="/api/info">API</a>), use the activation link we email you, then
+    point your form at the public URL you received. The email includes a
+    <a href="/terms">Terms of Service</a> summary, and activation constitutes
+    acceptance:</p>
   <pre class="prompt-block">&lt;form action="{{ settings.base_url.rstrip('/') }}/f/your-token" method="post"&gt;
   &lt;input name="name" required&gt;
   &lt;input name="email" type="email" required&gt;
@@ -119,6 +153,7 @@
       <li>Form-encoded or JSON submissions</li>
       <li>Reply-to set to the visitor, so you answer them directly</li>
       <li>Submissions accepted only from your registered domain</li>
+      <li>US country allowlist by default, configurable from your manage page</li>
       <li>Rate limiting with backoff against abusive clients</li>
     </ul>
   </div>
@@ -129,7 +164,9 @@
         permanence on request</li>
       <li>File uploads are dropped — ask visitors for links instead</li>
       <li>64 KB per submission, with per-field length caps</li>
-      <li>No CAPTCHA or honeypot yet — rate limits and origin checks only</li>
+      <li>No CAPTCHA or honeypot yet — rate limits, origin and country checks only</li>
+      <li>Country detection uses IP geolocation; VPNs and incorrect IP data can
+        affect it</li>
       <li>Only the endpoint owner is emailed; no autoresponders</li>
     </ul>
   </div>
@@ -140,7 +177,8 @@
 
   <h3>How do I send an HTML form submission to an email address?</h3>
   <p>Create a Form2Email endpoint with your destination email and your
-    site's domain, verify the email, then set your form's
+    site's domain, activate it through the verification email, then set your
+    form's
     <code>action</code> to the public URL you receive. Every submission is
     emailed to you.</p>
 
@@ -156,8 +194,9 @@
 
   <h3>Do I need an account?</h3>
   <p>No. There is no signup and no password. You prove ownership of the
-    destination email by clicking a verification link, and you manage the
-    endpoint through a secret URL only you receive.</p>
+    destination email by activating through a link we send, which also
+    constitutes acceptance of the <a href="/terms">Terms of Service</a>, and
+    you manage the endpoint through a secret URL only you receive.</p>
 
   <h3>Can I use Form2Email on a static website?</h3>
   <p>Yes — it is designed for static websites. Any host that can serve an
@@ -166,7 +205,8 @@
 
   <h3>How does Form2Email prevent spam?</h3>
   <p>Submissions are only accepted from the exact domain you register, and
-    clients are rate-limited per IP with exponential backoff. Verification
+    new endpoints use a US country allowlist by default (configurable from the
+    manage page). Clients are rate-limited per IP with exponential backoff. Verification
     emails to any single address are capped per day. There is no CAPTCHA or
     honeypot yet — that is on the roadmap.</p>
 
@@ -203,6 +243,76 @@
   const button = document.getElementById("submit-button");
   const errorBox = document.getElementById("error");
   const setup = document.getElementById("setup");
+  const countriesInput = form.elements.allowed_countries;
+  const countrySearch = form.elements.country_search;
+  const allowAllCountries = form.elements.allow_all_countries;
+  const countryChips = document.getElementById("country-chips");
+
+  const selectedCountries = () => allowAllCountries.checked
+    ? null
+    : Array.from(countriesInput.selectedOptions).map((option) => option.value);
+
+  const appendEmptyChip = (text) => {
+    const empty = document.createElement("span");
+    empty.className = "country-chip-empty";
+    empty.textContent = text;
+    countryChips.appendChild(empty);
+  };
+
+  const renderCountryChips = () => {
+    countryChips.replaceChildren();
+    if (allowAllCountries.checked) {
+      appendEmptyChip("All countries selected");
+      return;
+    }
+    const selected = Array.from(countriesInput.selectedOptions);
+    if (!selected.length) {
+      appendEmptyChip("No countries selected — submissions blocked");
+      return;
+    }
+    for (const option of selected) {
+      const chip = document.createElement("span");
+      chip.className = "country-chip";
+      chip.dataset.code = option.value;
+
+      const label = document.createElement("span");
+      label.textContent = option.textContent;
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "country-chip-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove ${option.textContent}`);
+      remove.addEventListener("click", () => {
+        option.selected = false;
+        renderCountryChips();
+      });
+
+      chip.append(label, remove);
+      countryChips.appendChild(chip);
+    }
+  };
+
+  const filterCountryOptions = () => {
+    const query = countrySearch.value.trim().toLowerCase();
+    for (const option of countriesInput.options) {
+      const haystack = `${option.dataset.name} ${option.dataset.code}`.toLowerCase();
+      option.style.display = !query || haystack.includes(query) ? "" : "none";
+    }
+  };
+
+  const countryFilterLabel = (countries) => countries === null
+    ? "All countries"
+    : (countries.length ? countries.join(", ") : "All submissions blocked");
+
+  allowAllCountries.addEventListener("change", () => {
+    countriesInput.disabled = allowAllCountries.checked;
+    countrySearch.disabled = allowAllCountries.checked;
+    renderCountryChips();
+  });
+  countriesInput.addEventListener("change", renderCountryChips);
+  countrySearch.addEventListener("input", filterCountryOptions);
+  renderCountryChips();
 
   const textElement = (tag, text, className) => {
     const el = document.createElement(tag);
@@ -223,6 +333,7 @@
       body: JSON.stringify({
         destination_email: form.elements.destination_email.value.trim(),
         origin: form.elements.origin.value.trim(),
+        allowed_countries: selectedCountries(),
       }),
     })
       .then((response) =>
@@ -231,7 +342,7 @@
             throw new Error(
               typeof body.detail === "string"
                 ? body.detail
-                : "Please check the email address and domain you entered."
+                : "Please check the email address, domain, and country selection you entered."
             );
           }
           return body;
@@ -258,8 +369,14 @@
 
         setup.appendChild(textElement(
           "p",
+          "Submission countries: " + countryFilterLabel(result.allowed_countries) +
+          ". You can change this from your manage page.",
+          "note"
+        ));
+        setup.appendChild(textElement(
+          "p",
           "A verification email is on its way to " + result.destination_email +
-          ". Your form URL only starts accepting submissions once you click the link in that email.",
+          ". Use the activation link in that email to start your form URL. Activating constitutes acceptance of the included Terms of Service summary.",
           "note"
         ));
         setup.appendChild(textElement(
@@ -284,7 +401,7 @@
         manageLink.textContent = "open your manage page";
         manage.appendChild(manageLink);
         manage.appendChild(document.createTextNode(
-          " to check status, extend the endpoint, or resend the verification email."
+          " to check status, change countries, extend the endpoint, or resend the verification email."
         ));
         setup.appendChild(manage);
 

@@ -26,6 +26,16 @@ async def _get_active_endpoint(store: Store, public_token: str) -> EndpointRow:
     return endpoint
 
 
+def _country_allowed(request: Request, endpoint: EndpointRow) -> bool:
+    allowed = endpoint.allowed_countries
+    if allowed is None:
+        return True
+    if not allowed:
+        return False
+    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    return country in allowed
+
+
 def _origin_allowed(request: Request, endpoint: EndpointRow) -> bool:
     """Match-or-absent: reject posts whose browser Origin/Referer is present and
     doesn't match the stored origin. Requests without either header (curl,
@@ -92,6 +102,7 @@ async def form_page(
             "form.html",
             settings=settings,
             action_url=f"{settings.base_url}/f/{public_token}",
+            allowed_countries=endpoint.allowed_countries,
         )
     )
     _apply_cors(request, endpoint, response)
@@ -111,6 +122,11 @@ async def submit_form(
         raise HTTPException(status_code=413, detail="Submission too large")
 
     endpoint = await _get_active_endpoint(store, public_token)
+    if not _country_allowed(request, endpoint):
+        raise HTTPException(
+            status_code=403,
+            detail="Submissions from your country are not allowed for this form",
+        )
     if not _origin_allowed(request, endpoint):
         raise HTTPException(
             status_code=403,

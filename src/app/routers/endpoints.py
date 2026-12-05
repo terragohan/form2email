@@ -10,9 +10,11 @@ from app.schemas import (
     EndpointCreated,
     EndpointStatus,
     MessageResponse,
+    UpdateCountriesRequest,
 )
 from app.services import endpoints as svc
 from app.store.base import EndpointRow, Store
+from app.terms import TERMS_EFFECTIVE_DATE, TERMS_VERSION
 
 router = APIRouter(prefix="/api/endpoints", tags=["endpoints"])
 
@@ -34,7 +36,9 @@ async def _send_verification_email(
     public_url: str | None = None,
     manage_page_url: str | None = None,
 ) -> None:
-    verify_url = f"{settings.base_url}/verify/{token}"
+    verify_url = (
+        f"{settings.base_url}/verify/{token}?terms_version={TERMS_VERSION}"
+    )
     html = render(
         "email/verification.html",
         destination_email=endpoint.destination_email,
@@ -45,6 +49,10 @@ async def _send_verification_email(
         ttl_hours=settings.verification_token_ttl_hours,
         ttl_days=settings.default_ttl_days,
         mail_from=settings.mail_from,
+        terms_url=f"{settings.base_url}/terms",
+        terms_version=TERMS_VERSION,
+        terms_effective_date=TERMS_EFFECTIVE_DATE,
+        allowed_countries=endpoint.allowed_countries,
     )
     await mailer.send(
         to=endpoint.destination_email,
@@ -67,7 +75,11 @@ async def create_endpoint(
 ) -> EndpointCreated:
     limit_verification_emails(str(body.destination_email), settings)
     endpoint, public_token, manage_token, verification_token = await svc.create_endpoint(
-        store, settings, str(body.destination_email), body.origin
+        store,
+        settings,
+        str(body.destination_email),
+        body.origin,
+        body.allowed_countries,
     )
     public_url = f"{settings.base_url}/f/{public_token}"
     manage_url = f"{settings.base_url}/api/endpoints/{manage_token}"
@@ -95,6 +107,7 @@ async def create_endpoint(
         manage_page_url=manage_page_url,
         destination_email=endpoint.destination_email,
         origin=endpoint.origin,
+        allowed_countries=endpoint.allowed_countries,
         verification="pending",
     )
 
@@ -103,6 +116,16 @@ async def create_endpoint(
 async def endpoint_status(
     endpoint: EndpointRow = Depends(get_endpoint_by_manage_token),
 ) -> EndpointStatus:
+    return svc.to_status(endpoint)
+
+
+@router.put("/{manage_token}/countries", response_model=EndpointStatus)
+async def update_countries(
+    body: UpdateCountriesRequest,
+    endpoint: EndpointRow = Depends(get_endpoint_by_manage_token),
+    store: Store = Depends(get_store),
+) -> EndpointStatus:
+    await svc.update_allowed_countries(store, endpoint, body.allowed_countries)
     return svc.to_status(endpoint)
 
 

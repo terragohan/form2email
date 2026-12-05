@@ -4,6 +4,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from app.config import Settings, get_settings
 from app.ratelimit import limit_meta
 from app.render import render
+from app.terms import TERMS_EFFECTIVE_DATE, TERMS_VERSION
 
 router = APIRouter(tags=["meta"], dependencies=[Depends(limit_meta)])
 
@@ -18,10 +19,10 @@ FIELD_LIMITS = {
 }
 
 ERROR_SEMANTICS = {
-    "403": "Email not verified yet, or the submission's Origin/Referer doesn't exactly match the registered origin",
+    "403": "Email not verified, Origin/Referer mismatch, or the detected country is missing or not allowed",
     "410": "Endpoint expired — extend it from the manage page to revive it",
     "413": "Submission body over the size cap",
-    "422": "A field is over its length cap or the origin is invalid",
+    "422": "A field is over its length cap, or the origin or ISO country code is invalid",
     "429": "Rate limited — slow down and retry (Retry-After header on submit)",
     "502": "The mail provider failed to deliver — the submission is still stored; try again",
 }
@@ -47,8 +48,9 @@ def api_info(settings: Settings = Depends(get_settings)) -> dict:
         "description": (
             "Turn any HTML form into an email. Create an endpoint with a "
             "destination address and the domain your form lives on, verify "
-            "the email by clicking the link we send, then point your form at "
-            "the public URL — every submission lands in the destination inbox."
+            "the email and accept the Terms of Service through the link we "
+            "send, then point your form at the public URL — every submission "
+            "lands in the destination inbox."
         ),
         "base_url": base,
         "docs": {
@@ -56,12 +58,19 @@ def api_info(settings: Settings = Depends(get_settings)) -> dict:
             "llms_txt": f"{base}/llms.txt",
             "openapi": f"{base}/openapi.json",
             "how_it_works": f"{base}/how-it-works",
+            "terms": f"{base}/terms",
         },
         "authentication": "None — the API is unauthenticated; tokens are issued in responses",
+        "terms": {
+            "url": f"{base}/terms",
+            "version": TERMS_VERSION,
+            "effective_date": TERMS_EFFECTIVE_DATE,
+            "acceptance_required": "Selecting the email activation link constitutes acceptance of the presented Terms version",
+        },
         "verification_flow": [
-            "POST /api/endpoints with destination_email + origin",
-            "A human must click the link in the verification email we send (single-use, expires in 24h)",
-            "After verification the endpoint accepts submissions for 7 days",
+            "POST /api/endpoints with destination_email + origin; allowed_countries defaults to ['US'] (null worldwide, [] block all)",
+            "Open the email activation link (single-use, expires in 24h); its email includes the Terms summary and full-terms link",
+            "Activating the endpoint constitutes acceptance of the presented Terms version and starts the 7-day active window",
             "Extend any time (+7 days per call, free) via POST <manage_url>/extend",
         ],
         "operations": {
@@ -72,17 +81,25 @@ def api_info(settings: Settings = Depends(get_settings)) -> dict:
                 "request_fields": {
                     "destination_email": "EmailStr — inbox that receives submissions",
                     "origin": "Bare domain or http(s):// origin the form lives on; normalized to a hostname; exact match on submit, subdomains must be registered separately",
+                    "allowed_countries": "Optional ISO-3166-1 alpha-2 list; default ['US']; null allows worldwide; [] blocks all; uppercase and deduplicated",
                 },
                 "response_fields": {
                     "public_url": "Form target URL — submissions POST here",
-                    "manage_url": "API URL for status/extend/resend (secret)",
+                    "manage_url": "API URL for status/countries/extend/resend (secret)",
                     "manage_page_url": "Human-friendly manage page (secret)",
                     "destination_email": "Echoed back",
                     "origin": "Normalized origin",
+                    "allowed_countries": "Effective list, null for worldwide, or [] for block-all",
                     "verification": "always 'pending' on creation",
                 },
             },
             "endpoint_status": {"method": "GET", "path": "<manage_url>"},
+            "update_countries": {
+                "method": "PUT",
+                "path": "<manage_url>/countries",
+                "body": {"allowed_countries": ["US", "CA"]},
+                "note": "Use null for worldwide or [] to block all; takes effect immediately",
+            },
             "extend": {
                 "method": "POST",
                 "path": "<manage_url>/extend",
@@ -105,6 +122,12 @@ def api_info(settings: Settings = Depends(get_settings)) -> dict:
                     "Browser posts must carry an Origin/Referer matching the "
                     "registered origin exactly; requests with no origin "
                     "headers (curl, server-to-server) are always accepted."
+                ),
+                "country_rule": (
+                    "Non-empty allowlists require CF-IPCountry to match; "
+                    "missing/unknown locations are rejected. null allows all "
+                    "countries and [] blocks all. Best-effort IP geolocation; "
+                    "checked before submission storage or relay."
                 ),
             },
         },

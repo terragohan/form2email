@@ -2,7 +2,7 @@
 
 Internal reference for how Form2Email's public website is optimized for
 search engines and AI-powered search (ChatGPT search, Perplexity, etc.).
-Last updated: 2026-10-10.
+Last updated: 2026-12-05.
 
 ## Target search queries
 
@@ -59,10 +59,10 @@ Per-guide intents (each guide is one real-world form people build):
 
 ## Indexable routes
 
-Included in `sitemap.xml` (14 URLs, source of truth: `SITEMAP_PATHS` in
+Included in `sitemap.xml` (15 URLs, source of truth: `SITEMAP_PATHS` in
 `src/app/main.py`):
 
-`/`, `/how-it-works`, `/for-coding-tools`, `/guides`, and the ten
+`/`, `/how-it-works`, `/terms`, `/for-coding-tools`, `/guides`, and the ten
 `/guides/<slug>` pages.
 
 Not indexable by design: `/f/{token}`, `/manage/{token}`, `/verify/{token}`
@@ -122,16 +122,23 @@ for search crawlers, which GET.
 ## Verified claims (source: code + README/ROADMAP)
 
 Safe to publish: currently free (payments are roadmap INIT-002); no
-accounts; email verification required before relay; 7-day endpoint TTL with
+accounts; email verification required before relay, with activation through
+the emailed link constituting Terms of Service acceptance and the accepted
+version and timestamp stored; 7-day endpoint TTL with
 free unlimited extensions + revival; permanence operator-granted; origin
-binding (exact hostname match); rate limits (5 creates/IP/h, 30
+binding (exact hostname match); US-only country allowlist by default for new
+endpoints, owner-configurable with `null` worldwide and `[]` block-all, legacy
+null filters worldwide, missing/unknown countries rejected under non-empty
+allowlists, best-effort Cloudflare IP geolocation (not physical-location proof);
+rate limits (5 creates/IP/h, 30
 submits/IP/min with backoff to 5 min, 3 verification emails/address/day);
 64 KB body cap and per-field caps; extra fields included in the relay;
 Reply-To = visitor; owner-only mail; only token hashes stored; submissions
 stored per endpoint.
 
 Not claimed anywhere (don't add): CAPTCHA/honeypot (INIT-003), guaranteed
-delivery, specific hosting integrations, file uploads (dropped), payment
+delivery, guaranteed physical-location accuracy or VPN-proof geo-blocking,
+specific hosting integrations, file uploads (dropped), payment
 processing, customer autoresponders, company/Organization details.
 
 Needs owner decision/verification:

@@ -13,6 +13,9 @@ _MUTABLE_FIELDS = (
     "expires_at",
     "is_permanent",
     "permanent_at",
+    "terms_version",
+    "terms_accepted_at",
+    "allowed_countries",
 )
 
 
@@ -30,6 +33,9 @@ def _endpoint_to_row(model: Endpoint) -> EndpointRow:
         expires_at=model.expires_at,
         is_permanent=model.is_permanent,
         permanent_at=model.permanent_at,
+        terms_version=model.terms_version,
+        terms_accepted_at=model.terms_accepted_at,
+        allowed_countries=model.allowed_countries,
     )
 
 
@@ -59,6 +65,7 @@ class SqlAlchemyStore:
         manage_token_hash: str,
         destination_email: str,
         origin: str,
+        allowed_countries: list[str] | None,
         verification_token_hash: str,
         verification_expires_at,
     ) -> EndpointRow:
@@ -68,6 +75,7 @@ class SqlAlchemyStore:
             manage_token_hash=manage_token_hash,
             destination_email=destination_email,
             origin=origin,
+            allowed_countries=allowed_countries,
             verification_token_hash=verification_token_hash,
             verification_expires_at=verification_expires_at,
             created_at=utcnow(),

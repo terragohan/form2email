@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Review updated terms — Form2Email{% endblock %}
+{% block robots_meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Review the current Terms of Service</h2>
+  <p>The Terms of Service have changed since your verification email was sent.
+    Review this summary and the <a href="/terms">full Terms of Service</a>
+    (version {{ terms_version }}, effective {{ terms_effective_date }}), then
+    activate your endpoint for <strong>{{ origin }}</strong> and
+    <strong>{{ destination_email }}</strong>.</p>
+  <ul>
+    <li>Use Form2Email lawfully and do not use it for spam, phishing, malware,
+      abuse, or collecting highly sensitive data.</li>
+    <li>You are responsible for the information your forms collect and for
+      providing any required visitor notices and permissions.</li>
+    <li>Submissions are stored and relayed by email, but delivery and storage
+      duration are not guaranteed; Form2Email is not a backup service.</li>
+    <li>New endpoints allow US-based submissions by default. Country filtering
+      is configurable and uses best-effort IP geolocation, not proof of physical
+      location.</li>
+    <li>Endpoints can expire, and access may be suspended for abuse, security,
+      legal compliance, or violations of the Terms.</li>
+    <li>The Service is provided as is, and the full Terms include warranty
+      disclaimers and limits on liability.</li>
+  </ul>
+  <p>By activating the endpoint, you agree to the
+    <a href="/terms">Terms of Service</a>. This summary is for convenience;
+    the full Terms govern.</p>
+  <p><a class="button" href="/verify/{{ token }}?terms_version={{ terms_version }}">Verify email &amp; activate endpoint</a></p>
+  <p class="note">If you did not create this endpoint, close this page without
+    activating it.</p>
+</div>
+{% endblock %}

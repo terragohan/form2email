@@ -1,6 +1,15 @@
+from asyncio import run
+
 from app.config import Settings, get_settings
 from app.main import app
-from tests.conftest import create_endpoint, create_verified_endpoint, verify_endpoint
+from app.security import hash_token
+from app.terms import TERMS_VERSION
+from tests.conftest import (
+    create_endpoint,
+    create_verified_endpoint,
+    get_verification_url,
+    verify_endpoint,
+)
 
 
 def test_create_endpoint_returns_urls_and_sends_verification(client, fake_mailer):
@@ -9,13 +18,22 @@ def test_create_endpoint_returns_urls_and_sends_verification(client, fake_mailer
     assert payload["verification"] == "pending"
     assert payload["destination_email"] == "owner@example.com"
     assert payload["origin"] == "example.com"
+    assert payload["allowed_countries"] == ["US"]
     assert payload["public_url"].startswith("http://testserver/f/")
     assert payload["manage_url"].startswith("http://testserver/api/endpoints/")
     assert payload["manage_page_url"].startswith("http://testserver/manage/")
     assert len(fake_mailer.sent) == 1
     assert fake_mailer.sent[0]["to"] == "owner@example.com"
     assert "http://testserver/verify/" in fake_mailer.sent[0]["html"]
+    assert f"terms_version={TERMS_VERSION}" in get_verification_url(fake_mailer)
     assert "example.com" in fake_mailer.sent[0]["html"]
+    assert "http://testserver/terms" in fake_mailer.sent[0]["html"]
+    assert "Verify email &amp; activate endpoint" in fake_mailer.sent[0]["html"]
+    assert "Terms summary" in fake_mailer.sent[0]["html"]
+    assert "Only US" in fake_mailer.sent[0]["html"]
+    assert "spam, phishing, malware" in fake_mailer.sent[0]["html"]
+    assert "By selecting the activation button below, you agree" in fake_mailer.sent[0]["html"]
+    assert 'name="terms_accepted"' not in fake_mailer.sent[0]["html"]
     # The email must also carry the URLs — raw tokens are unrecoverable later.
     assert payload["public_url"] in fake_mailer.sent[0]["html"]
     # The email links to the manage page, not the raw manage API URL.
@@ -65,6 +83,33 @@ def test_create_endpoint_rejects_invalid_origin(client):
     assert response.status_code == 422
 
 
+def test_country_codes_are_normalized_and_deduplicated(client):
+    payload = create_endpoint(
+        client, allowed_countries=[" us", "CA", "US", " ca "]
+    )
+    assert payload["allowed_countries"] == ["US", "CA"]
+
+
+def test_country_filter_null_and_empty_roundtrip(client):
+    for allowed in (None, []):
+        payload = create_endpoint(client, allowed_countries=allowed)
+        assert payload["allowed_countries"] == allowed
+        status = client.get(payload["manage_url"]).json()
+        assert status["allowed_countries"] == allowed
+
+
+def test_create_endpoint_rejects_invalid_country_code(client):
+    response = client.post(
+        "/api/endpoints",
+        json={
+            "destination_email": "owner@example.com",
+            "origin": "example.com",
+            "allowed_countries": ["US", "ZZ"],
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_create_endpoint_requires_origin(client):
     response = client.post(
         "/api/endpoints", json={"destination_email": "owner@example.com"}
@@ -88,31 +133,98 @@ def test_verify_activates_endpoint(client, fake_mailer, store):
     assert status["expires_at"] is not None
     assert 6.9 < status["days_remaining"] <= 7.0
 
+    manage_token = payload["manage_url"].rsplit("/", 1)[-1]
+    endpoint = run(store.get_by_manage_token(hash_token(manage_token)))
+    assert endpoint.terms_version == TERMS_VERSION
+    assert endpoint.terms_accepted_at == endpoint.email_verified_at
+
+
+def test_outdated_terms_link_requires_review_before_activation(
+    client, fake_mailer, store
+):
+    payload = create_endpoint(client)
+    verify_url = get_verification_url(fake_mailer)
+    outdated_url = verify_url.split("?")[0] + "?terms_version=outdated"
+
+    response = client.get(outdated_url)
+
+    assert response.status_code == 200
+    assert 'name="terms_accepted"' not in response.text
+    assert 'meta name="robots" content="noindex, nofollow"' in response.text
+    assert "Terms of Service have changed" in response.text
+    assert TERMS_VERSION in response.text
+    assert client.get(payload["manage_url"]).json()["verified"] is False
+    assert client.post(payload["public_url"], data={}).status_code == 403
+    manage_token = payload["manage_url"].rsplit("/", 1)[-1]
+    endpoint = run(store.get_by_manage_token(hash_token(manage_token)))
+    assert endpoint.terms_version is None
+    assert endpoint.terms_accepted_at is None
+
+    assert client.get(verify_url).status_code == 200
+    assert client.get(payload["manage_url"]).json()["verified"] is True
+
 
 def test_verification_link_is_single_use(client, fake_mailer):
     create_endpoint(client)
-    verify_url = fake_mailer.sent[-1]["html"].split('href="')[1].split('"')[0]
+    verify_url = get_verification_url(fake_mailer)
 
     assert client.get(verify_url).status_code == 200
     assert client.get(verify_url).status_code == 404
 
 
 def test_unknown_verification_token_is_404(client):
-    assert client.get("/verify/does-not-exist").status_code == 404
+    response = client.get(
+        f"/verify/does-not-exist?terms_version={TERMS_VERSION}"
+    )
+    assert response.status_code == 404
 
 
 def test_manage_url_requires_valid_token(client):
     assert client.get("/api/endpoints/nope").status_code == 404
 
 
+def test_manage_updates_all_country_filter_states(client):
+    payload = create_endpoint(client)
+
+    for allowed in ([], None, [" ca ", "US", "ca"]):
+        response = client.put(
+            f"{payload['manage_url']}/countries",
+            json={"allowed_countries": allowed},
+        )
+        assert response.status_code == 200
+        expected = ["CA", "US"] if allowed else allowed
+        assert response.json()["allowed_countries"] == expected
+        assert client.get(payload["manage_url"]).json()["allowed_countries"] == expected
+
+
+def test_manage_country_update_rejects_invalid_code_and_bad_token(client):
+    payload = create_endpoint(client)
+    response = client.put(
+        f"{payload['manage_url']}/countries",
+        json={"allowed_countries": ["ZZ"]},
+    )
+    assert response.status_code == 422
+    assert client.get(payload["manage_url"]).json()["allowed_countries"] == ["US"]
+
+    response = client.put(
+        "/api/endpoints/nope/countries", json={"allowed_countries": None}
+    )
+    assert response.status_code == 404
+
+
 def test_resend_verification_rotates_token(client, fake_mailer):
     payload = create_endpoint(client)
-    first_url = fake_mailer.sent[-1]["html"].split('href="')[1].split('"')[0]
+    first_url = get_verification_url(fake_mailer)
+    assert client.put(
+        f"{payload['manage_url']}/countries",
+        json={"allowed_countries": ["CA"]},
+    ).status_code == 200
 
     response = client.post(f"{payload['manage_url']}/verification")
     assert response.status_code == 200
-    second_url = fake_mailer.sent[-1]["html"].split('href="')[1].split('"')[0]
+    second_url = get_verification_url(fake_mailer)
     assert second_url != first_url
+    assert "Only CA" in fake_mailer.sent[-1]["html"]
     # Resending can't re-include the URLs — raw tokens are unrecoverable server-side.
     assert payload["public_url"] not in fake_mailer.sent[-1]["html"]
 

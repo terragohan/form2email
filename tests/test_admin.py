@@ -36,7 +36,7 @@ def admin_client(store, fake_mailer):
     app.dependency_overrides[get_mailer] = lambda: fake_mailer
     app.dependency_overrides[get_settings] = override_settings
     limiter.reset()
-    with TestClient(app) as test_client:
+    with TestClient(app, headers={"CF-IPCountry": "US"}) as test_client:
         yield test_client
     app.dependency_overrides.clear()
 

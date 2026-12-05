@@ -57,15 +57,20 @@
         <code>POST {{ settings.base_url.rstrip('/') }}/api/endpoints</code> —
         with the email that receives submissions and the exact domain this
         form lives on.</p>
+      <p>New endpoints allow US-based submissions by default. Select other
+        countries during setup, or change the filter from your manage page.
+        Set the API field to <code>null</code> for worldwide or <code>[]</code>
+        to block all. IP geolocation is best-effort.</p>
     </li>
     <li>
       <svg class="step-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4.5 12.5 L10 18 L19.5 6.5" fill="none" stroke="#ffffff"
           stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <h3>Verify the email</h3>
-      <p>We send a verification link to the destination address — single-use,
-        valid 24 hours. Nothing is accepted until a human clicks it. Add
+      <h3>Verify and activate</h3>
+      <p>We send an activation link to the destination address, valid for
+        24 hours. Its email contains a <a href="/terms">Terms of Service</a>
+        summary; selecting the activation link constitutes acceptance. Add
         <code>{{ settings.mail_from }}</code> to your trusted senders.</p>
     </li>
     <li>

@@ -3,9 +3,13 @@ import re
 import xml.etree.ElementTree as ET
 
 from app.main import GUIDES, SITEMAP_PATHS
-from tests.conftest import create_endpoint, create_verified_endpoint
+from tests.conftest import (
+    create_endpoint,
+    create_verified_endpoint,
+    get_verification_url,
+)
 
-PUBLIC_PATHS = ["/", "/how-it-works", "/for-coding-tools", "/guides"] + [
+PUBLIC_PATHS = ["/", "/how-it-works", "/terms", "/for-coding-tools", "/guides"] + [
     f"/guides/{slug}" for slug in GUIDES
 ]
 
@@ -54,7 +58,7 @@ def test_sitemap_xml(client):
     root = ET.fromstring(response.text)
     locs = [el.text for el in root.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
     assert locs == [f"http://testserver{path}" for path in SITEMAP_PATHS]
-    assert len(locs) == 14
+    assert len(locs) == 15
     # Only public, canonical pages — no token, API, or utility routes.
     for loc in locs:
         for excluded in ("/f/", "/manage/", "/verify/", "/api/", "healthz"):
@@ -148,7 +152,7 @@ def test_form_page_is_noindex(client, fake_mailer):
 
 def test_verified_page_is_noindex(client, fake_mailer):
     create_endpoint(client)
-    verify_url = fake_mailer.sent[-1]["html"].split('href="')[1].split('"')[0]
+    verify_url = get_verification_url(fake_mailer)
     response = client.get(verify_url)
     assert response.status_code == 200
     assert '<meta name="robots" content="noindex, nofollow">' in response.text

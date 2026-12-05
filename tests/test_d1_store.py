@@ -63,7 +63,7 @@ def make_store(database: FakeD1Database) -> D1Store:
     return D1Store(database)
 
 
-def _endpoint_row_dict() -> dict:
+def _endpoint_row_dict(allowed_countries: str | None = '["US"]') -> dict:
     return {
         "id": "ep-1",
         "public_token_hash": "pub",
@@ -77,6 +77,9 @@ def _endpoint_row_dict() -> dict:
         "expires_at": None,
         "is_permanent": 0,
         "permanent_at": None,
+        "terms_version": "2026-12-05",
+        "terms_accepted_at": "2026-10-02 10:00:00",
+        "allowed_countries": allowed_countries,
     }
 
 
@@ -90,6 +93,7 @@ def test_create_endpoint_sends_insert_and_returns_row():
             manage_token_hash="man",
             destination_email="owner@example.com",
             origin="example.com",
+            allowed_countries=["US"],
             verification_token_hash="ver",
             verification_expires_at=datetime(2026, 10, 3, 10, 0, 0),
         )
@@ -99,7 +103,8 @@ def test_create_endpoint_sends_insert_and_returns_row():
     assert sql.startswith("INSERT INTO endpoints")
     params = database.requests[0]["params"]
     assert params[1] == "pub" and params[3] == "owner@example.com"
-    assert params[6] == "2026-10-03T10:00:00"
+    assert params[5] == '["US"]'
+    assert params[7] == "2026-10-03T10:00:00"
     assert row.id == "ep-1"
     assert row.is_permanent is False
     assert row.verification_expires_at == datetime(2026, 10, 3, 10, 0, 0)
@@ -114,6 +119,16 @@ def test_get_by_token_queries_by_hash():
     assert database.requests[0]["sql"].startswith("SELECT * FROM endpoints")
     assert database.requests[0]["params"] == ["pub"]
     assert row.destination_email == "owner@example.com"
+    assert row.allowed_countries == ["US"]
+
+
+def test_country_filter_preserves_empty_list_and_null():
+    for stored, expected in (("[]", []), (None, None)):
+        store = make_store(
+            FakeD1Database(rows=[_endpoint_row_dict(allowed_countries=stored)])
+        )
+        row = asyncio.run(store.get_by_public_token("pub"))
+        assert row.allowed_countries == expected
 
 
 def test_get_by_missing_token_returns_none():
@@ -155,6 +170,9 @@ def test_update_endpoint_writes_mutable_fields_only():
         expires_at=datetime(2026, 10, 9, 12, 0, 0),
         is_permanent=False,
         permanent_at=None,
+        terms_version="2026-12-05",
+        terms_accepted_at=datetime(2026, 10, 2, 12, 0, 0),
+        allowed_countries=[],
     )
 
     asyncio.run(store.update_endpoint(endpoint))
@@ -165,6 +183,9 @@ def test_update_endpoint_writes_mutable_fields_only():
     params = database.requests[0]["params"]
     assert params[0] == "2026-10-02T12:00:00"
     assert params[3] == "2026-10-09T12:00:00"
+    assert params[6] == "2026-12-05"
+    assert params[7] == "2026-10-02T12:00:00"
+    assert params[8] == "[]"
     assert params[-1] == "ep-1"
 
 

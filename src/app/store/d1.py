@@ -62,6 +62,13 @@ class D1Store:
             expires_at=parse_dt(row["expires_at"]),
             is_permanent=bool(row["is_permanent"]),
             permanent_at=parse_dt(row["permanent_at"]),
+            terms_version=row.get("terms_version"),
+            terms_accepted_at=parse_dt(row.get("terms_accepted_at")),
+            allowed_countries=(
+                json.loads(row["allowed_countries"])
+                if row.get("allowed_countries") is not None
+                else None
+            ),
         )
 
     @staticmethod
@@ -86,21 +93,23 @@ class D1Store:
         manage_token_hash: str,
         destination_email: str,
         origin: str,
+        allowed_countries: list[str] | None,
         verification_token_hash: str,
         verification_expires_at: datetime,
     ) -> EndpointRow:
         endpoint_id = str(uuid.uuid4())
         await self._query(
             "INSERT INTO endpoints (id, public_token_hash, manage_token_hash,"
-            " destination_email, origin, verification_token_hash,"
+            " destination_email, origin, allowed_countries, verification_token_hash,"
             " verification_expires_at, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 endpoint_id,
                 public_token_hash,
                 manage_token_hash,
                 destination_email,
                 origin,
+                json.dumps(allowed_countries) if allowed_countries is not None else None,
                 verification_token_hash,
                 verification_expires_at,
                 utcnow(),
@@ -134,7 +143,8 @@ class D1Store:
         await self._query(
             "UPDATE endpoints SET email_verified_at = ?,"
             " verification_token_hash = ?, verification_expires_at = ?,"
-            " expires_at = ?, is_permanent = ?, permanent_at = ?"
+            " expires_at = ?, is_permanent = ?, permanent_at = ?,"
+            " terms_version = ?, terms_accepted_at = ?, allowed_countries = ?"
             " WHERE id = ?",
             (
                 row.email_verified_at,
@@ -143,6 +153,13 @@ class D1Store:
                 row.expires_at,
                 row.is_permanent,
                 row.permanent_at,
+                row.terms_version,
+                row.terms_accepted_at,
+                (
+                    json.dumps(row.allowed_countries)
+                    if row.allowed_countries is not None
+                    else None
+                ),
                 row.id,
             ),
         )

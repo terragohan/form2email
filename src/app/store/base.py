@@ -17,6 +17,9 @@ class EndpointRow:
     expires_at: datetime | None
     is_permanent: bool
     permanent_at: datetime | None
+    terms_version: str | None = None
+    terms_accepted_at: datetime | None = None
+    allowed_countries: list[str] | None = None
 
     @property
     def is_verified(self) -> bool:
@@ -54,6 +57,7 @@ class Store(Protocol):
         manage_token_hash: str,
         destination_email: str,
         origin: str,
+        allowed_countries: list[str] | None,
         verification_token_hash: str,
         verification_expires_at: datetime,
     ) -> EndpointRow: ...

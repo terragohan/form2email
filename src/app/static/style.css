@@ -287,6 +287,36 @@ textarea:focus-visible {
   box-shadow: 7px 7px 0 var(--accent);
 }
 
+.country-select {
+  display: block;
+  width: 100%;
+  min-height: 11rem;
+  padding: 0.35rem;
+  margin-top: var(--space-1);
+  border: 3.5px solid var(--ink);
+  border-radius: var(--wobble-sm);
+  box-shadow: 5px 5px 0 var(--ink);
+  font: inherit;
+  background: var(--paper);
+  color: var(--ink);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.country-select:focus-visible {
+  outline: none;
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 var(--accent);
+}
+
+.country-select option {
+  padding: 0.2rem 0.35rem;
+}
+
+.country-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 button:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--accent);
@@ -460,6 +490,132 @@ main a:not(.button):not(.logo) {
 .breadcrumb a {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Country filtering */
+
+.checkbox-control {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: var(--space-2);
+}
+
+.checkbox-control input[type="checkbox"] {
+  display: block;
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  margin: 0.25rem 0 0;
+  box-shadow: none;
+  accent-color: var(--accent);
+}
+
+.checkbox-control input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  transform: none;
+  box-shadow: none;
+}
+
+.checkbox-control label {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  transform: none;
+  font-family: var(--font-body);
+}
+
+.country-filter-editor {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 3px dashed var(--ink);
+}
+
+.country-filter-summary {
+  overflow-wrap: anywhere;
+}
+
+.country-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 2rem;
+  margin-top: var(--space-2);
+}
+
+.country-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.5rem;
+  border: 3px solid var(--ink);
+  border-radius: var(--wobble-sm);
+  box-shadow: 3px 3px 0 var(--ink);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.country-chip-empty {
+  color: var(--text-muted);
+}
+
+.country-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0;
+  padding: 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 2px 2px 0 var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transform: none;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.country-chip-remove:hover {
+  background: var(--error-bg);
+  transform: none;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.country-chip-remove:active {
+  transform: none;
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.country-chip-remove:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Legal pages */
+
+.legal h2 {
+  font-size: 1.35rem;
+}
+
+.legal h2:not(:first-child) {
+  margin-top: var(--space-3);
 }
 
 /* Lifecycle steps (how-it-works) */
@@ -656,6 +812,10 @@ dl.details dd {
   .card {
     padding: var(--space-2);
     box-shadow: 5px 5px 0 var(--ink);
+  }
+
+  .country-filter-editor {
+    padding-top: var(--space-2);
   }
 
   button,

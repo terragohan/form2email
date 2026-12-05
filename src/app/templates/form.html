@@ -4,6 +4,14 @@
 {% block content %}
 <div class="card">
   <h2>Send a message</h2>
+  {% if allowed_countries is not none %}
+  <p class="note country-filter-summary">
+    {% if allowed_countries %}This form accepts submissions only from these
+      country codes, based on IP location: {{ allowed_countries | join(", ") }}.
+    {% else %}Submissions are currently blocked by this form's country filter.
+    {% endif %}
+  </p>
+  {% endif %}
   <form method="post" action="{{ action_url }}">
     <label for="name">Name</label>
     <input id="name" name="name" required>

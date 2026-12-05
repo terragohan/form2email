@@ -2,7 +2,9 @@ import re
 from datetime import datetime
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.countries import DEFAULT_ALLOWED_COUNTRIES, normalize_allowed_countries
 
 _DOMAIN_RE = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$"
@@ -63,11 +65,30 @@ def normalize_origin(value: str) -> str:
 class CreateEndpointRequest(BaseModel):
     destination_email: EmailStr
     origin: str
+    allowed_countries: list[str] | None = Field(
+        default_factory=lambda: list(DEFAULT_ALLOWED_COUNTRIES),
+        description="ISO country allowlist: null allows worldwide and [] blocks all",
+        json_schema_extra={"default": list(DEFAULT_ALLOWED_COUNTRIES)},
+    )
 
     @field_validator("origin", mode="before")
     @classmethod
     def _normalize_origin(cls, value: str) -> str:
         return normalize_origin(value)
+
+    @field_validator("allowed_countries")
+    @classmethod
+    def _normalize_countries(cls, value: list[str] | None) -> list[str] | None:
+        return normalize_allowed_countries(value)
+
+
+class UpdateCountriesRequest(BaseModel):
+    allowed_countries: list[str] | None
+
+    @field_validator("allowed_countries")
+    @classmethod
+    def _normalize_countries(cls, value: list[str] | None) -> list[str] | None:
+        return normalize_allowed_countries(value)
 
 
 class EndpointCreated(BaseModel):
@@ -76,12 +97,14 @@ class EndpointCreated(BaseModel):
     manage_page_url: str
     destination_email: str
     origin: str
+    allowed_countries: list[str] | None
     verification: str
 
 
 class EndpointStatus(BaseModel):
     destination_email: str
     origin: str
+    allowed_countries: list[str] | None
     verified: bool
     active: bool
     permanent: bool

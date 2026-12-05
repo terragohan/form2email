@@ -1,9 +1,10 @@
 # Form2Email
 
 > Turn any HTML form into an email. Create an endpoint with a destination
-> address and the domain your form lives on, verify the address by clicking
-> the link we send, then point your form at the public URL — every
-> submission lands in the destination inbox. No accounts, no dashboards.
+> address and the domain your form lives on, activate through the link we send
+> (verifying the address and accepting the Terms of Service), then point your
+> form at the public URL — every submission lands in the destination inbox.
+> No accounts, no dashboards.
 
 ## For coding tools
 
@@ -11,35 +12,47 @@ Paste this into your agent to set up a form end to end:
 
     Set up a Form2Email endpoint for this project.
 
-    1. Ask me for the destination email address and the domain my form
-       will live on (origin).
+    1. Ask me for the destination email address, the domain my form will live on
+       (origin), and the submission country codes. Default to ["US"] unless I
+       specify otherwise; null means worldwide and [] means block all.
     2. Create the endpoint:
        curl -s -X POST {{ settings.base_url }}/api/endpoints \
          -H 'content-type: application/json' \
-         -d '{"destination_email": "<destination>", "origin": "<origin>"}'
+         -d '{"destination_email": "<destination>", "origin": "<origin>", "allowed_countries": ["US"]}'
     3. The response has public_url (form target), manage_url (API), and
        manage_page_url (human page). All three are secret — store them in
        my project's config, never in public code.
-    4. Tell me to click the verification link in the destination inbox —
-       a human must do this; nothing works until it happens. Also tell me
-       to add {{ settings.mail_from }} as a trusted sender.
+    4. Tell me to use the activation link in the destination inbox. The email
+       includes a Terms of Service summary and full-terms link; activating
+       the endpoint constitutes acceptance — a human must do this. Also tell
+       me to add {{ settings.mail_from }} as a trusted sender.
     5. Once I confirm verification, wire my form to POST public_url.
        Submissions are only accepted from the registered origin (exact
        hostname match; register a subdomain separately if the form lives
        on one). Browser posts send an Origin header automatically.
-    6. Remind me: the endpoint expires {{ settings.default_ttl_days }} days
+    6. To change the country filter later, use PUT <manage_url>/countries
+       with JSON {"allowed_countries": ["US", "CA"]}, or null for worldwide,
+       or [] to block all. The manage page has the same control.
+    7. Remind me: the endpoint expires {{ settings.default_ttl_days }} days
        after verification. Extending is free (+{{ settings.default_ttl_days }} days
        per call) via POST <manage_url>/extend — the manage page has a button.
+
+- Terms: {{ settings.base_url }}/terms — the verification email includes a
+  summary and full-terms link; endpoint activation constitutes acceptance.
 
 ## API reference
 
 - POST {{ settings.base_url }}/api/endpoints — JSON body
-  {"destination_email": "you@example.com", "origin": "yoursite.com"}.
+  {"destination_email": "you@example.com", "origin": "yoursite.com", "allowed_countries": ["US"]}.
+  allowed_countries defaults to ["US"]; null allows worldwide and [] blocks all.
+  Codes are ISO-3166-1 alpha-2, normalized to uppercase and deduplicated.
   origin accepts a bare domain or http(s):// origin; anything with a path,
   query, or non-http scheme is rejected. Returns 201 with public_url,
-  manage_url, manage_page_url.
+  manage_url, manage_page_url, and allowed_countries.
 - GET <manage_url> — status: verified, active, permanent, expires_at,
-  days_remaining.
+  days_remaining, allowed_countries.
+- PUT <manage_url>/countries — replace allowed_countries. null allows
+  worldwide; [] blocks all; non-empty lists allow only those countries.
 - POST <manage_url>/extend — +{{ settings.default_ttl_days }} days, free; revives expired
   endpoints.
 - POST <manage_url>/verification — resend the verification email (rotates
@@ -49,7 +62,9 @@ Paste this into your agent to set up a form end to end:
   Reply-To); all other fields are listed as additional fields. Optional
   _redirect field: browser submitters get a 303 there. Requests with no
   Origin/Referer headers (curl, server-to-server) are accepted; browser
-  posts must match the registered origin exactly.
+  posts must match the registered origin exactly. Non-empty country allowlists
+  require Cloudflare's CF-IPCountry to match; null allows all countries and []
+  blocks every submission. Country checks happen before storage or relay.
 
 ## Limits and errors
 
@@ -60,9 +75,9 @@ Paste this into your agent to set up a form end to end:
   {{ settings.rate_limit_submit_per_minute }} submissions/IP/minute (then exponential backoff up to
   {{ settings.rate_limit_submit_backoff_max_seconds | int }}s), {{ settings.rate_limit_verification_per_email_per_day }} verification
   emails per address per day.
-- 403 unverified or wrong origin · 410 expired · 413 too large ·
-  422 field cap · 429 rate limited · 502 mail provider failed (submission
-  still stored).
+- 403 unverified, wrong origin, or disallowed/unknown country · 410 expired ·
+  413 too large · 422 invalid country code or field cap · 429 rate limited ·
+  502 mail provider failed (submission still stored).
 - Endpoints are temporary: {{ settings.default_ttl_days }} days from verification, free
   extensions, permanent endpoints granted by the operator on request.
 

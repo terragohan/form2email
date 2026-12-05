@@ -17,27 +17,33 @@
   <p>Paste this into your agent (Claude Code, Kimi Code, Cursor, …):</p>
   <pre class="prompt-block">Set up a Form2Email endpoint for this project.
 
-1. Ask me for the destination email address and the domain my form will
-   live on (origin).
+1. Ask me for the destination email address, the domain my form will live on
+   (origin), and the submission country codes. Default to ["US"] unless I
+   specify otherwise; null means worldwide and [] means block all.
 2. Create the endpoint:
    curl -s -X POST {{ settings.base_url }}/api/endpoints \
      -H 'content-type: application/json' \
-     -d '{"destination_email": "&lt;destination&gt;", "origin": "&lt;origin&gt;"}'
+     -d '{"destination_email": "&lt;destination&gt;", "origin": "&lt;origin&gt;", "allowed_countries": ["US"]}'
 3. The response has public_url (form target), manage_url (API), and
    manage_page_url (human page). All three are secret — store them in my
    project's config, never in public code.
-4. Tell me to click the verification link in the destination inbox — a
-   human must do this; nothing works until it happens. Also tell me to
+4. Tell me to use the activation link in the destination inbox. The email
+   includes a Terms of Service summary and full-terms link; activating the
+   endpoint constitutes acceptance — a human must do this. Also tell me to
    add {{ settings.mail_from }} as a trusted sender.
 5. Once I confirm verification, wire my form to POST public_url.
    Submissions are only accepted from the registered origin (exact
    hostname match; register a subdomain separately if the form lives on
    one).
-6. Remind me: the endpoint expires {{ settings.default_ttl_days }} days after
+6. To change the country filter later, use PUT &lt;manage_url&gt;/countries
+   with JSON {"allowed_countries": ["US", "CA"]}, or null for worldwide,
+   or [] to block all. The manage page has the same control.
+7. Remind me: the endpoint expires {{ settings.default_ttl_days }} days after
    verification. Extending is free (+{{ settings.default_ttl_days }} days per call) via
    POST &lt;manage_url&gt;/extend — the manage page has a button.</pre>
-  <p class="note">One thing no tool can do for you: clicking the
-    verification link. The endpoint stays inert until a human does.</p>
+  <p class="note">One thing no tool can do for you: selecting the activation
+    link in the verification email. The endpoint stays inert until a human
+    activates it.</p>
 </div>
 
 <div class="card">
@@ -50,17 +56,21 @@
       </svg>
       <h3>Create</h3>
       <p><code>POST /api/endpoints</code> with your destination address and
-        form domain. Rate-limited to {{ settings.rate_limit_create_per_hour }}/hour per IP.</p>
+        form domain. New endpoints default to <code>["US"]</code>; use
+        <code>null</code> for worldwide or <code>[]</code> to block all.
+        Rate-limited to {{ settings.rate_limit_create_per_hour }}/hour per IP.</p>
     </li>
     <li>
       <svg class="step-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4.5 12.5 L10 18 L19.5 6.5" fill="none" stroke="#ffffff"
           stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <h3>You verify</h3>
-      <p>A verification link lands in the destination inbox — single-use,
-        24 hours. Add <code>{{ settings.mail_from }}</code> to your trusted
-        senders so it doesn't get filtered.</p>
+      <h3>You verify and activate</h3>
+      <p>An activation link lands in the destination inbox, valid for 24 hours.
+        The email includes a <a href="/terms">Terms of Service</a> summary and
+        full-terms link; activating the endpoint constitutes acceptance. Add
+        <code>{{ settings.mail_from }}</code> to your trusted senders so it
+        doesn't get filtered.</p>
     </li>
     <li>
       <svg class="step-icon" viewBox="0 0 24 24" aria-hidden="true">

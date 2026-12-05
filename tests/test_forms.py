@@ -4,12 +4,47 @@ from app.security import hash_token
 from tests.conftest import create_endpoint, create_verified_endpoint
 
 
+def _submit(client, payload, country="US"):
+    data = {"name": "A", "email": "a@b.co", "message": "hi"}
+    if country is not None:
+        return client.post(
+            payload["public_url"], data=data, headers={"CF-IPCountry": country}
+        )
+    original = client.headers.pop("CF-IPCountry", None)
+    try:
+        return client.post(payload["public_url"], data=data)
+    finally:
+        if original is not None:
+            client.headers["CF-IPCountry"] = original
+
+
+def _submission_count(store, payload) -> int:
+    endpoint = run(
+        store.get_by_manage_token(hash_token(payload["manage_url"].rsplit("/", 1)[-1]))
+    )
+    return len(run(store.list_submissions(endpoint.id)))
+
+
 def test_form_page_served_for_verified_endpoint(client, fake_mailer):
     payload = create_verified_endpoint(client, fake_mailer)
     response = client.get(payload["public_url"])
     assert response.status_code == 200
     assert "<form" in response.text
     assert payload["public_url"] in response.text
+    assert "country codes" in response.text
+    assert "US" in response.text
+
+
+def test_form_page_describes_block_all_and_worldwide_states(client, fake_mailer):
+    blocked = create_verified_endpoint(client, fake_mailer, allowed_countries=[])
+    response = client.get(blocked["public_url"])
+    assert response.status_code == 200
+    assert "Submissions are currently blocked" in response.text
+
+    worldwide = create_verified_endpoint(client, fake_mailer, allowed_countries=None)
+    response = client.get(worldwide["public_url"])
+    assert response.status_code == 200
+    assert "country codes" not in response.text
 
 
 def test_form_page_404_for_unknown_token(client):
@@ -74,6 +109,93 @@ def test_submit_to_unverified_endpoint_is_403(client, fake_mailer):
     assert response.status_code == 403
     # Only the verification email was sent, no relay.
     assert len(fake_mailer.sent) == 1
+
+
+def test_default_us_filter_rejects_other_and_unknown_countries(
+    client, fake_mailer, store
+):
+    payload = create_verified_endpoint(client, fake_mailer)
+
+    for country in ("CA", "XX", "T1", None):
+        response = _submit(client, payload, country)
+        assert response.status_code == 403
+        assert "country" in response.json()["detail"]
+
+    assert len(fake_mailer.sent) == 1
+    assert _submission_count(store, payload) == 0
+
+
+def test_country_header_matching_is_case_insensitive(client, fake_mailer):
+    payload = create_verified_endpoint(client, fake_mailer)
+    assert _submit(client, payload, "us").status_code == 200
+
+
+def test_empty_country_list_blocks_all_users(client, fake_mailer, store):
+    payload = create_verified_endpoint(client, fake_mailer, allowed_countries=[])
+
+    for country in ("US", "CA", None):
+        assert _submit(client, payload, country).status_code == 403
+
+    assert len(fake_mailer.sent) == 1
+    assert _submission_count(store, payload) == 0
+
+
+def test_null_country_filter_allows_worldwide_and_missing_country(
+    client, fake_mailer
+):
+    payload = create_verified_endpoint(client, fake_mailer, allowed_countries=None)
+    assert _submit(client, payload, "CA").status_code == 200
+    assert _submit(client, payload, None).status_code == 200
+
+
+def test_manage_country_changes_apply_immediately(client, fake_mailer):
+    payload = create_verified_endpoint(client, fake_mailer)
+
+    assert client.put(
+        f"{payload['manage_url']}/countries",
+        json={"allowed_countries": ["CA"]},
+    ).status_code == 200
+    assert _submit(client, payload, "US").status_code == 403
+    assert _submit(client, payload, "CA").status_code == 200
+
+    assert client.put(
+        f"{payload['manage_url']}/countries", json={"allowed_countries": []}
+    ).status_code == 200
+    assert _submit(client, payload, "CA").status_code == 403
+
+    assert client.put(
+        f"{payload['manage_url']}/countries", json={"allowed_countries": None}
+    ).status_code == 200
+    assert _submit(client, payload, None).status_code == 200
+
+
+def test_legacy_null_country_filter_remains_worldwide(client, fake_mailer, store):
+    payload = create_verified_endpoint(client, fake_mailer)
+    endpoint = run(
+        store.get_by_manage_token(hash_token(payload["manage_url"].rsplit("/", 1)[-1]))
+    )
+    endpoint.allowed_countries = None
+    run(store.update_endpoint(endpoint))
+
+    assert _submit(client, payload, "CA").status_code == 200
+
+
+def test_legacy_verified_endpoint_remains_active_without_acceptance(
+    client, fake_mailer, store
+):
+    payload = create_verified_endpoint(client, fake_mailer)
+    endpoint = run(
+        store.get_by_manage_token(hash_token(payload["manage_url"].rsplit("/", 1)[-1]))
+    )
+    endpoint.terms_version = None
+    endpoint.terms_accepted_at = None
+    run(store.update_endpoint(endpoint))
+
+    response = client.post(
+        payload["public_url"], data={"name": "A", "email": "a@b.co", "message": "hi"}
+    )
+
+    assert response.status_code == 200
 
 
 def test_submit_records_failed_forward_and_returns_502(client, fake_mailer, store):

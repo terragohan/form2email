@@ -29,6 +29,11 @@ class Endpoint(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_permanent: Mapped[bool] = mapped_column(Boolean, default=False)
     permanent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    terms_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    allowed_countries: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
     submissions: Mapped[list["Submission"]] = relationship(
         back_populates="endpoint", cascade="all, delete-orphan"

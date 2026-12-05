@@ -31,9 +31,12 @@
           stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <h3>Verify</h3>
-      <p>We email a verification link to the destination address. Nothing is
-        accepted until you click it — the link is single-use and expires after
-        24 hours.</p>
+      <p>We email an activation link to the destination address. The email
+        includes a Terms of Service summary and a link to the
+        <a href="/terms">full Terms</a>. Selecting the activation link verifies
+        your email, activates the endpoint, and constitutes acceptance of the
+        presented Terms version. The link expires after 24 hours and becomes
+        invalid after activation.</p>
     </li>
     <li>
       <svg class="step-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -154,6 +157,11 @@
       from exactly the domain you registered — subdomains must be registered
       separately — checked against the browser's Origin/Referer headers and
       enforced via CORS.</li>
+    <li><strong>Country filtering.</strong> New endpoints allow US-based
+      submissions by default. Owners can set other ISO country codes, use an
+      empty list to block all, or allow worldwide from the manage page.
+      Restricted endpoints reject unknown locations. Detection uses Cloudflare's
+      best-effort IP geolocation; it is not proof of physical location.</li>
     <li><strong>Sender becomes Reply-To.</strong> Submission emails are sent
       to you with the visitor's address as Reply-To, so answering the email
       replies directly to them.</li>
@@ -168,8 +176,9 @@
   <h2>Error semantics</h2>
   <dl class="details">
     <dt>403</dt>
-    <dd>Forbidden — the email isn't verified yet, or the submission came from
-      a domain other than the registered origin.</dd>
+    <dd>Forbidden — the email isn't verified yet, the submission came from a
+      domain other than the registered origin, or its detected country is not
+      allowed by the endpoint.</dd>
     <dt>410</dt>
     <dd>Gone — the endpoint has expired. Extend it from the manage page to
       revive it.</dd>

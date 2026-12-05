@@ -1,6 +1,6 @@
 from app.config import Settings, get_settings
 from app.main import app
-from tests.conftest import create_endpoint
+from tests.conftest import create_endpoint, get_verification_url
 
 
 GTAG_ID = "G-E693TEST"
@@ -38,7 +38,7 @@ def test_google_tag_on_homepage_and_guide(client):
 def test_google_tag_on_form_and_verified_pages(client, fake_mailer):
     payload = create_endpoint(client)
     public_token = payload["public_url"].rsplit("/", 1)[-1]
-    verify_url = fake_mailer.sent[-1]["html"].split('href="')[1].split('"')[0]
+    verify_url = get_verification_url(fake_mailer)
 
     _configure_tag()
     try:
@@ -47,10 +47,10 @@ def test_google_tag_on_form_and_verified_pages(client, fake_mailer):
     finally:
         app.dependency_overrides.pop(get_settings)
 
-    assert verified_page.status_code == 200
-    assert GTAG_SRC in verified_page.text
-    assert form_page.status_code == 200
-    assert GTAG_SRC in form_page.text
+    for response in (verified_page, form_page):
+        assert response.status_code == 200
+        assert GTAG_SRC in response.text
+        assert f"gtag('config', '{GTAG_ID}')" in response.text
 
 
 def test_unknown_page_renders_branded_404(client):

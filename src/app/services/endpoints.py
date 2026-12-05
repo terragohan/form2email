@@ -17,6 +17,7 @@ def to_status(endpoint: EndpointRow) -> EndpointStatus:
     return EndpointStatus(
         destination_email=endpoint.destination_email,
         origin=endpoint.origin,
+        allowed_countries=endpoint.allowed_countries,
         verified=endpoint.is_verified,
         active=endpoint.is_active(now),
         permanent=endpoint.is_permanent,
@@ -26,7 +27,11 @@ def to_status(endpoint: EndpointRow) -> EndpointStatus:
 
 
 async def create_endpoint(
-    store: Store, settings: Settings, destination_email: str, origin: str
+    store: Store,
+    settings: Settings,
+    destination_email: str,
+    origin: str,
+    allowed_countries: list[str] | None,
 ) -> tuple[EndpointRow, str, str, str]:
     """Create an unverified endpoint.
 
@@ -41,6 +46,7 @@ async def create_endpoint(
         manage_token_hash=hash_token(manage_token),
         destination_email=destination_email,
         origin=origin,
+        allowed_countries=allowed_countries,
         verification_token_hash=hash_token(verification_token),
         verification_expires_at=utcnow()
         + timedelta(hours=settings.verification_token_ttl_hours),
@@ -61,10 +67,12 @@ async def find_by_verification_token(store: Store, token: str) -> EndpointRow | 
 
 
 async def mark_verified(
-    store: Store, settings: Settings, endpoint: EndpointRow
+    store: Store, settings: Settings, endpoint: EndpointRow, terms_version: str
 ) -> None:
-    """Activate the endpoint: TTL starts now, verification token is consumed."""
+    """Accept terms and activate the endpoint; the verification token is consumed."""
     endpoint.email_verified_at = utcnow()
+    endpoint.terms_version = terms_version
+    endpoint.terms_accepted_at = endpoint.email_verified_at
     endpoint.expires_at = endpoint.email_verified_at + timedelta(
         days=settings.default_ttl_days
     )
@@ -84,6 +92,13 @@ async def rotate_verification_token(
     )
     await store.update_endpoint(endpoint)
     return token
+
+
+async def update_allowed_countries(
+    store: Store, endpoint: EndpointRow, allowed_countries: list[str] | None
+) -> None:
+    endpoint.allowed_countries = allowed_countries
+    await store.update_endpoint(endpoint)
 
 
 async def extend(store: Store, settings: Settings, endpoint: EndpointRow) -> None:

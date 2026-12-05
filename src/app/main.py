@@ -5,14 +5,16 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
+from app.countries import COUNTRY_OPTIONS, DEFAULT_ALLOWED_COUNTRIES
 from app.db import get_store
 from app.render import render
 from app.routers import admin, endpoints, forms, meta, verify
 from app.services import endpoints as svc
 from app.store.base import Store
+from app.terms import TERMS_EFFECTIVE_DATE, TERMS_VERSION
 
 
-app = FastAPI(title="Form2Email", version="0.1.0")
+app = FastAPI(title="Form2Email", version="0.1.1")
 app.include_router(endpoints.router)
 app.include_router(verify.router)
 app.include_router(forms.router)
@@ -133,6 +135,7 @@ GUIDES = {
 SITEMAP_PATHS = [
     "/",
     "/how-it-works",
+    "/terms",
     "/for-coding-tools",
     "/guides",
     *[f"/guides/{slug}" for slug in GUIDES],
@@ -204,6 +207,8 @@ def index(settings: Settings = Depends(get_settings)) -> str:
         "index.html",
         settings=settings,
         canonical_path="/",
+        country_options=COUNTRY_OPTIONS,
+        default_allowed_countries=DEFAULT_ALLOWED_COUNTRIES,
         guides=GUIDES,
     )
 
@@ -214,6 +219,17 @@ def how_it_works(settings: Settings = Depends(get_settings)) -> str:
         "how-it-works.html",
         settings=settings,
         canonical_path="/how-it-works",
+    )
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms(settings: Settings = Depends(get_settings)) -> str:
+    return render(
+        "terms.html",
+        settings=settings,
+        canonical_path="/terms",
+        terms_version=TERMS_VERSION,
+        terms_effective_date=TERMS_EFFECTIVE_DATE,
     )
 
 
@@ -259,6 +275,7 @@ async def manage_page(
             settings=settings,
             found=True,
             manage_token=manage_token,
+            country_options=COUNTRY_OPTIONS,
             status=svc.to_status(endpoint),
         )
     )

@@ -17,12 +17,19 @@ guides for those forms at
   Free extensions add another 7 days each.
 - **Permanent is the paid tier:** the schema already supports it
   (`is_permanent`); payments land in INIT-002 (see `ROADMAP.md`).
-- **Verification required:** nothing relays until the destination email owner
-  clicks the verification link.
+- **Verification and terms acceptance required:** nothing relays until the
+  destination email owner selects the activation link. The email includes a
+  plain-language Terms of Service summary and a full-terms link; activation
+  constitutes acceptance. The accepted version and timestamp are stored, and
+  previously verified endpoints remain valid.
 - **Owner-only mail:** the service only ever emails the endpoint owner —
   waitlist joiners (form visitors) never receive mail from us.
 - **Origin-bound:** submissions are only accepted from exactly the domain you
   registered — subdomains must be registered explicitly.
+- **US-only by default:** new endpoints allow US-based submissions unless the
+  owner configures other ISO country codes. `null` allows worldwide and `[]`
+  blocks all. Existing endpoints with no stored filter remain worldwide.
+  Detection uses Cloudflare's best-effort IP geolocation.
 
 ## Stack
 
@@ -49,12 +56,13 @@ onboarded to Cloudflare Email Sending before real mail can be delivered.
 Create an endpoint (rate-limited to 5/hour per IP; verification emails to any
 single address are capped at 3/day across all IPs). You provide the email that
 submissions go to and the domain the form lives on — both are stored, and the
-domain is bound to the endpoint:
+domain is bound to the endpoint. Omitting `allowed_countries` makes the
+endpoint US-only; the example shows that default explicitly:
 
 ```bash
 curl -s -X POST http://localhost:8000/api/endpoints \
   -H 'content-type: application/json' \
-  -d '{"destination_email": "you@example.com", "origin": "yoursite.com"}'
+  -d '{"destination_email": "you@example.com", "origin": "yoursite.com", "allowed_countries": ["US"]}'
 ```
 
 ```json
@@ -63,14 +71,24 @@ curl -s -X POST http://localhost:8000/api/endpoints \
   "manage_url": "http://localhost:8000/api/endpoints/<manage_token>",
   "destination_email": "you@example.com",
   "origin": "yoursite.com",
+  "allowed_countries": ["US"],
   "verification": "pending"
 }
 ```
 
 `origin` accepts a bare domain (`yoursite.com`), an origin
 (`https://yoursite.com`), or a full URL — it's normalized to the hostname.
-Check your inbox and click the `http://localhost:8000/verify/<token>` link —
-the endpoint is now active for 7 days.
+`allowed_countries` accepts ISO-3166-1 alpha-2 codes, normalized to uppercase
+and deduplicated. Omit it for `["US"]`, use `null` for worldwide, or use `[]`
+to block all submissions. Existing endpoints created before this feature have
+`null` and remain worldwide.
+Check your inbox and select the `http://localhost:8000/verify/<token>`
+activation link. The email includes a plain-language Terms of Service summary
+and a full-terms link. Activation verifies the email, constitutes acceptance
+of the presented terms version, and starts the endpoint for 7 days. The
+accepted version and timestamp are stored. The terms live at `/terms`; update
+both `src/app/terms.py` and `src/app/templates/terms.html` for each revision.
+An outdated activation link presents the current summary before activation.
 
 Point any form at the public URL, or open it in a browser for a built-in form:
 
@@ -98,17 +116,29 @@ registered separately. Requests with no origin headers at all (curl,
 server-to-server, mobile apps) are still accepted; register the origin your
 real users' browsers will send.
 
+**Country enforcement:** production requests use Cloudflare's `CF-IPCountry`
+header. Non-empty allowlists reject missing, unknown (`XX`), Tor (`T1`), and
+non-matching countries with `403` before parsing, storing, or relaying the
+submission. `[]` always rejects; `null` always allows. For local submissions to
+a restricted endpoint, simulate Cloudflare with `-H 'CF-IPCountry: US'` (or
+another allowed code). IP geolocation is best-effort: VPNs, proxies, Tor, and
+incorrect IP data can affect it, and no detected country or IP is stored with
+the submission.
+
 Manage the endpoint with the manage URL:
 
 ```bash
 curl -s http://localhost:8000/api/endpoints/<manage_token>           # status
+curl -s -X PUT http://localhost:8000/api/endpoints/<manage_token>/countries \
+  -H 'content-type: application/json' -d '{"allowed_countries":["US","CA"]}'
 curl -s -X POST http://localhost:8000/api/endpoints/<manage_token>/extend  # +7 days
 curl -s -X POST http://localhost:8000/api/endpoints/<manage_token>/verification  # resend link
 ```
 
-Error semantics: `403` unverified · `410` expired · `413` body over 64 KB ·
-`422` field over its length cap · `429` rate limited · `502` relay delivery
-failed (submission is still stored).
+Error semantics: `403` unverified, wrong origin, or disallowed/unknown country ·
+`410` expired · `413` body over 64 KB · `422` invalid country code or field over
+its length cap · `429` rate limited · `502` relay delivery failed (submission is
+still stored).
 
 Submissions are capped per client IP (30/minute by default). An IP that keeps
 posting past the cap is throttled with exponential backoff — each rejected

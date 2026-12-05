@@ -23,6 +23,11 @@ form visitors.
 - Origin enforcement on submit: browser Origin/Referer must exactly match the
   stored domain (no implicit subdomains); headerless clients
   (curl/server-to-server) allowed
+- Cloudflare IP-country filtering on submit: new endpoints default to `["US"]`;
+  non-empty allowlists reject missing/unknown/non-matching countries, `[]`
+  blocks all, and `null` allows worldwide. Existing endpoints remain `null`;
+  owners can update the filter through their manage URL. Detection is not
+  stored with submissions and is documented as best-effort.
 - 7-day TTL from verification; free extension; permanent flag in schema
 - Basic in-memory per-IP rate limiting on create and submit, with exponential
   backoff (doubling lockouts) for IPs that keep submitting past the cap;
@@ -36,7 +41,9 @@ inbound/reply-to-command processing, no owner-side actions in relay emails —
 collection and delivery only. Revisit if users ask.
 
 **Success criteria:** `uv run pytest` green; full create → verify → submit →
-relay walkthrough works end to end against the ASGI app.
+relay walkthrough works end to end against the ASGI app, including default-US
+acceptance/rejection, immediate manage updates, block-all (`[]`), and worldwide
+(`null`) behavior.
 
 **Roadmap phase:** Now.
 

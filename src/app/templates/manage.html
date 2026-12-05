@@ -21,10 +21,16 @@
     <dd>{{ status.destination_email }}</dd>
     <dt>Origin</dt>
     <dd>{{ status.origin }}</dd>
+    <dt>Countries</dt>
+    <dd id="country-filter-status" class="country-filter-summary">
+      {% if status.allowed_countries is none %}All countries
+      {% elif status.allowed_countries %}{{ status.allowed_countries | join(", ") }}
+      {% else %}All submissions blocked{% endif %}
+    </dd>
     <dt>Expires</dt>
     <dd id="expiry">
       {% if status.permanent %}Never — this endpoint is permanent
-      {% elif not status.verified %}After you verify the email address
+      {% elif not status.verified %}After you activate through the verification email
       {% elif status.expires_at %}{{ status.expires_at.strftime("%Y-%m-%d %H:%M UTC") }}
         {% if status.days_remaining is not none %}({{ "%.1f"|format(status.days_remaining) }} days left){% endif %}
       {% else %}—{% endif %}
@@ -38,6 +44,47 @@
     <button type="button" class="secondary" id="resend-button">Resend verification email</button>
     {% endif %}
     <button type="button" class="secondary" id="refresh-button">Refresh</button>
+  </div>
+  <div class="country-filter-editor">
+    <h3>Country filtering</h3>
+    <form id="country-form">
+      <label for="country-search">Search countries</label>
+      <input id="country-search" name="country_search" type="search"
+        placeholder="Search by country or code" autocomplete="off"
+        {% if status.allowed_countries is none %}disabled{% endif %}>
+      {% set selected_countries = status.allowed_countries or [] %}
+      <div class="country-chips" id="country-chips" aria-live="polite">
+        {% if status.allowed_countries is none %}
+        <span class="country-chip-empty">All countries selected</span>
+        {% elif status.allowed_countries %}
+          {% for code, name in country_options if code in selected_countries %}
+          <span class="country-chip" data-code="{{ code }}">
+            <span>{{ name }} ({{ code }})</span>
+            <button type="button" class="country-chip-remove"
+              aria-label="Remove {{ name }} ({{ code }})">×</button>
+          </span>
+          {% endfor %}
+        {% else %}
+        <span class="country-chip-empty">No countries selected — submissions blocked</span>
+        {% endif %}
+      </div>
+      <label for="country-codes">Allowed submission countries</label>
+      <select id="country-codes" name="allowed_countries" class="country-select"
+        multiple size="8"{% if status.allowed_countries is none %} disabled{% endif %}>
+        {% for code, name in country_options %}
+        <option value="{{ code }}" data-code="{{ code }}" data-name="{{ name }}"{% if code in selected_countries %} selected{% endif %}>{{ name }} ({{ code }})</option>
+        {% endfor %}
+      </select>
+      <span class="hint">Search by country name or code, then select one or
+        more. No selection blocks all submissions. Detection uses the visitor's
+        IP address and is best-effort.</span>
+      <div class="checkbox-control">
+        <input id="worldwide" name="worldwide" type="checkbox"
+          {% if status.allowed_countries is none %}checked{% endif %}>
+        <label for="worldwide">Allow submissions from all countries</label>
+      </div>
+      <button type="submit" class="secondary" id="save-countries-button">Save country filter</button>
+    </form>
   </div>
   <p class="note">Your public form URL is in the verification email and on the
     creation success screen — it can't be recovered from this page.</p>
@@ -54,8 +101,82 @@
   const extendButton = document.getElementById("extend-button");
   const resendButton = document.getElementById("resend-button");
   const refreshButton = document.getElementById("refresh-button");
+  const countryForm = document.getElementById("country-form");
+  const countryInput = document.getElementById("country-codes");
+  const countrySearch = document.getElementById("country-search");
+  const countryChips = document.getElementById("country-chips");
+  const worldwideInput = document.getElementById("worldwide");
+  const saveCountriesButton = document.getElementById("save-countries-button");
+  const countryStatus = document.getElementById("country-filter-status");
   const messageBox = document.getElementById("message");
   const errorBox = document.getElementById("error");
+
+  const countryLabel = (countries) => countries === null
+    ? "All countries"
+    : (countries.length ? countries.join(", ") : "All submissions blocked");
+
+  const updateWorldwideInput = () => {
+    countryInput.disabled = worldwideInput.checked;
+    countrySearch.disabled = worldwideInput.checked;
+  };
+
+  const appendEmptyChip = (text) => {
+    const empty = document.createElement("span");
+    empty.className = "country-chip-empty";
+    empty.textContent = text;
+    countryChips.appendChild(empty);
+  };
+
+  const renderCountryChips = () => {
+    countryChips.replaceChildren();
+    if (worldwideInput.checked) {
+      appendEmptyChip("All countries selected");
+      return;
+    }
+    const selected = Array.from(countryInput.selectedOptions);
+    if (!selected.length) {
+      appendEmptyChip("No countries selected — submissions blocked");
+      return;
+    }
+    for (const option of selected) {
+      const chip = document.createElement("span");
+      chip.className = "country-chip";
+      chip.dataset.code = option.value;
+
+      const label = document.createElement("span");
+      label.textContent = option.textContent;
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "country-chip-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove ${option.textContent}`);
+      remove.addEventListener("click", () => {
+        option.selected = false;
+        renderCountryChips();
+      });
+
+      chip.append(label, remove);
+      countryChips.appendChild(chip);
+    }
+  };
+
+  const filterCountryOptions = () => {
+    const query = countrySearch.value.trim().toLowerCase();
+    for (const option of countryInput.options) {
+      const haystack = `${option.dataset.name} ${option.dataset.code}`.toLowerCase();
+      option.style.display = !query || haystack.includes(query) ? "" : "none";
+    }
+  };
+
+  worldwideInput.addEventListener("change", () => {
+    updateWorldwideInput();
+    renderCountryChips();
+  });
+  countryInput.addEventListener("change", renderCountryChips);
+  countrySearch.addEventListener("input", filterCountryOptions);
+  updateWorldwideInput();
+  renderCountryChips();
 
   const showError = (text) => {
     errorBox.textContent = text;
@@ -90,7 +211,7 @@
     if (status.permanent) {
       expiry.textContent = "Never — this endpoint is permanent";
     } else if (!status.verified) {
-      expiry.textContent = "After you verify the email address";
+      expiry.textContent = "After you activate through the verification email";
     } else if (status.expires_at) {
       const when = new Date(status.expires_at);
       const formatted = when.toISOString().slice(0, 16).replace("T", " ") + " UTC";
@@ -101,6 +222,16 @@
     } else {
       expiry.textContent = "—";
     }
+
+    countryStatus.textContent = countryLabel(status.allowed_countries);
+    const selectedCountries = status.allowed_countries || [];
+    for (const option of countryInput.options) {
+      option.selected = selectedCountries.includes(option.value);
+    }
+    worldwideInput.checked = status.allowed_countries === null;
+    updateWorldwideInput();
+    renderCountryChips();
+    filterCountryOptions();
 
     if (extendButton) {
       extendButton.hidden = status.permanent || !status.verified;
@@ -134,6 +265,27 @@
   const refresh = () => callApi(apiUrl, {}, (status) => {
     renderStatus(status);
     showMessage("Status refreshed.");
+  });
+
+  countryForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveCountriesButton.disabled = true;
+    const allowedCountries = worldwideInput.checked
+      ? null
+      : Array.from(countryInput.selectedOptions).map((option) => option.value);
+    callApi(
+      apiUrl + "/countries",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowed_countries: allowedCountries }),
+      },
+      (status) => {
+        renderStatus(status);
+        showMessage("Country filter saved — " + countryLabel(status.allowed_countries) + ".");
+      },
+      () => { saveCountriesButton.disabled = false; }
+    );
   });
 
   if (extendButton) {
