@@ -10,7 +10,7 @@ def test_homepage_served(client):
     assert 'name="destination_email"' in response.text
     assert 'name="origin"' in response.text
     assert 'name="allowed_countries"' in response.text
-    assert 'name="country_search"' in response.text
+    assert 'name="country_search"' not in response.text
     assert 'class="country-select"' in response.text
     assert "Add a country…" in response.text
     assert '<option value="US" data-code="US" data-name="United States of America">United States of America (US)</option>' in response.text
@@ -59,7 +59,7 @@ def test_manage_page_renders_pending_endpoint(client, fake_mailer):
     assert "Pending verification" in response.text
     assert "Resend verification email" in response.text
     assert "Country filtering" in response.text
-    assert 'name="country_search"' in response.text
+    assert 'name="country_search"' not in response.text
     assert "Add a country…" in response.text
     assert '<option value="US" data-code="US" data-name="United States of America">United States of America (US)</option>' in response.text
     assert response.text.count('data-name="') == 249
@@ -67,6 +67,7 @@ def test_manage_page_renders_pending_endpoint(client, fake_mailer):
     assert 'countryInput.value = ""' in response.text
     assert 'id="country-chips"' in response.text
     assert 'aria-label="Remove United States of America (US)"' in response.text
+    assert '<button type="submit" class="secondary" id="save-countries-button">Save</button>' in response.text
     assert 'id="country-form"' in response.text
 
 
@@ -80,7 +81,7 @@ def test_manage_worldwide_override_disables_country_selection(client):
     assert "All countries" in response.text
     assert 'class="country-chip-empty"' in response.text
     assert re.search(r'<select[^>]*id="country-codes"[^>]*disabled', response.text)
-    assert re.search(r'<input[^>]*id="country-search"[^>]*disabled', response.text)
+    assert 'id="country-search"' not in response.text
     assert "checked" in response.text
 
 

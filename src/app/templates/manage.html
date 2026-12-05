@@ -48,10 +48,6 @@
   <div class="country-filter-editor">
     <h3>Country filtering</h3>
     <form id="country-form">
-      <label for="country-search">Search countries</label>
-      <input id="country-search" name="country_search" type="search"
-        placeholder="Search by country or code" autocomplete="off"
-        {% if status.allowed_countries is none %}disabled{% endif %}>
       {% set selected_countries = status.allowed_countries or [] %}
       <div class="country-chips" id="country-chips" aria-live="polite">
         {% if status.allowed_countries is none %}
@@ -76,15 +72,14 @@
         <option value="{{ code }}" data-code="{{ code }}" data-name="{{ name }}">{{ name }} ({{ code }})</option>
         {% endfor %}
       </select>
-      <span class="hint">Search by country name or code, then select one or
-        more. No selection blocks all submissions. Detection uses the visitor's
-        IP address and is best-effort.</span>
+      <span class="hint">Select a country to add it. No selection blocks all
+        submissions. Detection uses the visitor's IP address and is best-effort.</span>
       <div class="checkbox-control">
         <input id="worldwide" name="worldwide" type="checkbox"
           {% if status.allowed_countries is none %}checked{% endif %}>
         <label for="worldwide">Allow submissions from all countries</label>
       </div>
-      <button type="submit" class="secondary" id="save-countries-button">Save country filter</button>
+      <button type="submit" class="secondary" id="save-countries-button">Save</button>
     </form>
   </div>
   <p class="note">Your public form URL is in the verification email and on the
@@ -104,7 +99,6 @@
   const refreshButton = document.getElementById("refresh-button");
   const countryForm = document.getElementById("country-form");
   const countryInput = document.getElementById("country-codes");
-  const countrySearch = document.getElementById("country-search");
   const countryChips = document.getElementById("country-chips");
   const worldwideInput = document.getElementById("worldwide");
   const saveCountriesButton = document.getElementById("save-countries-button");
@@ -127,7 +121,6 @@
 
   const updateWorldwideInput = () => {
     countryInput.disabled = worldwideInput.checked;
-    countrySearch.disabled = worldwideInput.checked;
   };
 
   const appendEmptyChip = (text) => {
@@ -172,18 +165,6 @@
     }
   };
 
-  const filterCountryOptions = () => {
-    const query = countrySearch.value.trim().toLowerCase();
-    for (const option of countryInput.options) {
-      if (!option.value) {
-        option.style.display = "";
-        continue;
-      }
-      const haystack = `${option.dataset.name} ${option.dataset.code}`.toLowerCase();
-      option.style.display = !query || haystack.includes(query) ? "" : "none";
-    }
-  };
-
   worldwideInput.addEventListener("change", () => {
     updateWorldwideInput();
     renderCountryChips();
@@ -194,7 +175,6 @@
     countryInput.value = "";
     renderCountryChips();
   });
-  countrySearch.addEventListener("input", filterCountryOptions);
   updateWorldwideInput();
   renderCountryChips();
 
@@ -252,7 +232,6 @@
     worldwideInput.checked = status.allowed_countries === null;
     updateWorldwideInput();
     renderCountryChips();
-    filterCountryOptions();
 
     if (extendButton) {
       extendButton.hidden = status.permanent || !status.verified;

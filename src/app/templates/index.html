@@ -52,9 +52,6 @@
       (https://yoursite.com). Submissions are only accepted from exactly
       this domain — register a subdomain explicitly if your form lives on
       one.</span>
-    <label for="country-search">Search countries</label>
-    <input id="country-search" name="country_search" type="search"
-      placeholder="Search by country or code" autocomplete="off">
     <div class="country-chips" id="country-chips" aria-live="polite">
       {% for code, name in country_options if code in default_allowed_countries %}
       <span class="country-chip" data-code="{{ code }}">
@@ -71,8 +68,8 @@
       <option value="{{ code }}" data-code="{{ code }}" data-name="{{ name }}">{{ name }} ({{ code }})</option>
       {% endfor %}
     </select>
-    <span class="hint">Search by country name or code, then select one or more.
-      No selection blocks all submissions.</span>
+    <span class="hint">Select a country to add it. No selection blocks all
+      submissions.</span>
     <div class="checkbox-control">
       <input id="allow_all_countries" name="allow_all_countries" type="checkbox">
       <label for="allow_all_countries">Allow submissions from all countries</label>
@@ -244,7 +241,6 @@
   const errorBox = document.getElementById("error");
   const setup = document.getElementById("setup");
   const countriesInput = form.elements.allowed_countries;
-  const countrySearch = form.elements.country_search;
   const allowAllCountries = form.elements.allow_all_countries;
   const countryChips = document.getElementById("country-chips");
   const optionByCode = new Map(
@@ -303,25 +299,12 @@
     }
   };
 
-  const filterCountryOptions = () => {
-    const query = countrySearch.value.trim().toLowerCase();
-    for (const option of countriesInput.options) {
-      if (!option.value) {
-        option.style.display = "";
-        continue;
-      }
-      const haystack = `${option.dataset.name} ${option.dataset.code}`.toLowerCase();
-      option.style.display = !query || haystack.includes(query) ? "" : "none";
-    }
-  };
-
   const countryFilterLabel = (countries) => countries === null
     ? "All countries"
     : (countries.length ? countries.join(", ") : "All submissions blocked");
 
   allowAllCountries.addEventListener("change", () => {
     countriesInput.disabled = allowAllCountries.checked;
-    countrySearch.disabled = allowAllCountries.checked;
     renderCountryChips();
   });
   countriesInput.addEventListener("change", () => {
@@ -330,7 +313,6 @@
     countriesInput.value = "";
     renderCountryChips();
   });
-  countrySearch.addEventListener("input", filterCountryOptions);
   renderCountryChips();
 
   const textElement = (tag, text, className) => {
