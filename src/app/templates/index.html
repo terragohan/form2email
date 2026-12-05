@@ -65,10 +65,10 @@
       {% endfor %}
     </div>
     <label for="allowed_countries">Which countries can submit?</label>
-    <select id="allowed_countries" name="allowed_countries" class="country-select"
-      multiple size="8">
+    <select id="allowed_countries" name="allowed_countries" class="country-select">
+      <option value="" disabled selected>Add a country…</option>
       {% for code, name in country_options %}
-      <option value="{{ code }}" data-code="{{ code }}" data-name="{{ name }}"{% if code in default_allowed_countries %} selected{% endif %}>{{ name }} ({{ code }})</option>
+      <option value="{{ code }}" data-code="{{ code }}" data-name="{{ name }}">{{ name }} ({{ code }})</option>
       {% endfor %}
     </select>
     <span class="hint">Search by country name or code, then select one or more.
@@ -247,10 +247,19 @@
   const countrySearch = form.elements.country_search;
   const allowAllCountries = form.elements.allow_all_countries;
   const countryChips = document.getElementById("country-chips");
+  const optionByCode = new Map(
+    Array.from(countriesInput.options)
+      .filter((option) => option.value)
+      .map((option) => [option.value, option])
+  );
+  const selectedCodes = new Set(
+    Array.from(countryChips.querySelectorAll(".country-chip[data-code]"))
+      .map((chip) => chip.dataset.code)
+  );
 
   const selectedCountries = () => allowAllCountries.checked
     ? null
-    : Array.from(countriesInput.selectedOptions).map((option) => option.value);
+    : Array.from(selectedCodes);
 
   const appendEmptyChip = (text) => {
     const empty = document.createElement("span");
@@ -265,26 +274,27 @@
       appendEmptyChip("All countries selected");
       return;
     }
-    const selected = Array.from(countriesInput.selectedOptions);
-    if (!selected.length) {
+    if (!selectedCodes.size) {
       appendEmptyChip("No countries selected — submissions blocked");
       return;
     }
-    for (const option of selected) {
+    for (const code of selectedCodes) {
+      const option = optionByCode.get(code);
+      const labelText = option ? option.textContent : code;
       const chip = document.createElement("span");
       chip.className = "country-chip";
-      chip.dataset.code = option.value;
+      chip.dataset.code = code;
 
       const label = document.createElement("span");
-      label.textContent = option.textContent;
+      label.textContent = labelText;
 
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "country-chip-remove";
       remove.textContent = "×";
-      remove.setAttribute("aria-label", `Remove ${option.textContent}`);
+      remove.setAttribute("aria-label", `Remove ${labelText}`);
       remove.addEventListener("click", () => {
-        option.selected = false;
+        selectedCodes.delete(code);
         renderCountryChips();
       });
 
@@ -296,6 +306,10 @@
   const filterCountryOptions = () => {
     const query = countrySearch.value.trim().toLowerCase();
     for (const option of countriesInput.options) {
+      if (!option.value) {
+        option.style.display = "";
+        continue;
+      }
       const haystack = `${option.dataset.name} ${option.dataset.code}`.toLowerCase();
       option.style.display = !query || haystack.includes(query) ? "" : "none";
     }
@@ -310,7 +324,12 @@
     countrySearch.disabled = allowAllCountries.checked;
     renderCountryChips();
   });
-  countriesInput.addEventListener("change", renderCountryChips);
+  countriesInput.addEventListener("change", () => {
+    if (!countriesInput.value) return;
+    selectedCodes.add(countriesInput.value);
+    countriesInput.value = "";
+    renderCountryChips();
+  });
   countrySearch.addEventListener("input", filterCountryOptions);
   renderCountryChips();
 

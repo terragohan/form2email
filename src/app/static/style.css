@@ -290,8 +290,8 @@ textarea:focus-visible {
 .country-select {
   display: block;
   width: 100%;
-  min-height: 11rem;
-  padding: 0.35rem;
+  min-height: 0;
+  padding: 0.65rem 0.85rem;
   margin-top: var(--space-1);
   border: 3.5px solid var(--ink);
   border-radius: var(--wobble-sm);
