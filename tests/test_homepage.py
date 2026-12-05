@@ -12,9 +12,11 @@ def test_homepage_served(client):
     assert 'name="allowed_countries"' in response.text
     assert 'name="country_search"' in response.text
     assert 'class="country-select"' in response.text
-    assert 'multiple size="8"' in response.text
-    assert '<option value="US" data-code="US" data-name="United States of America" selected>United States of America (US)</option>' in response.text
-    assert response.text.count('<option value="') == 249
+    assert "Add a country…" in response.text
+    assert '<option value="US" data-code="US" data-name="United States of America">United States of America (US)</option>' in response.text
+    assert response.text.count('data-name="') == 249
+    assert "selectedCodes.add(countriesInput.value)" in response.text
+    assert 'countriesInput.value = ""' in response.text
     assert 'id="country-chips"' in response.text
     assert 'class="country-chip"' in response.text
     assert 'aria-label="Remove United States of America (US)"' in response.text
@@ -58,9 +60,11 @@ def test_manage_page_renders_pending_endpoint(client, fake_mailer):
     assert "Resend verification email" in response.text
     assert "Country filtering" in response.text
     assert 'name="country_search"' in response.text
-    assert '<option value="US" data-code="US" data-name="United States of America" selected>United States of America (US)</option>' in response.text
-    assert 'multiple size="8"' in response.text
-    assert response.text.count('<option value="') == 249
+    assert "Add a country…" in response.text
+    assert '<option value="US" data-code="US" data-name="United States of America">United States of America (US)</option>' in response.text
+    assert response.text.count('data-name="') == 249
+    assert "selectedCodes.add(countryInput.value)" in response.text
+    assert 'countryInput.value = ""' in response.text
     assert 'id="country-chips"' in response.text
     assert 'aria-label="Remove United States of America (US)"' in response.text
     assert 'id="country-form"' in response.text

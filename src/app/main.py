@@ -14,7 +14,7 @@ from app.store.base import Store
 from app.terms import TERMS_EFFECTIVE_DATE, TERMS_VERSION
 
 
-app = FastAPI(title="Form2Email", version="0.1.1")
+app = FastAPI(title="Form2Email", version="0.1.2")
 app.include_router(endpoints.router)
 app.include_router(verify.router)
 app.include_router(forms.router)
